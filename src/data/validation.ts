@@ -17,9 +17,10 @@ export class RunValidationError extends Error {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Date and time with seconds optional, fraction optional, and a required offset: Z or ±HH:MM.
+// Date and time with seconds optional, fraction optional, and a required offset: Z or an
+// offset from -12:00 to +14:00, the range used in practice.
 const TIMESTAMP_WITH_OFFSET =
-  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?(Z|[+-](0\d|1[0-4]):[0-5]\d)$/;
+  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?(Z|\+(0\d|1[0-3]):[0-5]\d|\+14:00|-(0\d|1[01]):[0-5]\d|-12:00)$/;
 
 /**
  * Milliseconds since the epoch for an ISO 8601 timestamp with a UTC offset, or null if

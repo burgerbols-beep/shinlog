@@ -99,6 +99,18 @@ describe('RunRepository', () => {
       await expect(repository.create({ ...minimal, id: ID_1 })).rejects.toThrow(DuplicateRunError);
     });
 
+    it('refuses the same id when two creates overlap in time', async () => {
+      const { repository } = await openRepository();
+      const results = await Promise.allSettled([
+        repository.create({ ...minimal, id: ID_1, note: 'first' }),
+        repository.create({ ...minimal, id: ID_1, note: 'second' }),
+      ]);
+      expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+      const rejected = results.find((result) => result.status === 'rejected');
+      expect((rejected as PromiseRejectedResult).reason).toBeInstanceOf(DuplicateRunError);
+      expect(await repository.listAll()).toHaveLength(1);
+    });
+
     it('returns null for an unknown id', async () => {
       const { repository } = await openRepository();
       expect(await repository.get(ID_1)).toBeNull();
@@ -141,7 +153,21 @@ describe('RunRepository', () => {
       );
     });
 
-    it.each(['2026-11-30T18:05Z', '2026-11-30T18:05:00.123-05:00', '2026-11-30T18:05:00+14:00'])(
+    it.each(['2026-11-30T18:05:00-14:00', '2026-11-30T18:05:00+14:30', '2026-11-30T18:05:00-12:30'])(
+      'refuses end time %p with an offset outside -12:00 to +14:00',
+      async (endedAt) => {
+        const { repository } = await openRepository();
+        await expect(repository.create({ ...minimal, endedAt })).rejects.toThrow(RunValidationError);
+      },
+    );
+
+    it.each([
+      '2026-11-30T18:05Z',
+      '2026-11-30T18:05:00.123-05:00',
+      '2026-11-30T18:05:00+14:00',
+      '2026-11-30T18:05:00-12:00',
+      '2026-11-30T18:05:00+05:45',
+    ])(
       'accepts end time %p',
       async (endedAt) => {
         const { repository } = await openRepository();
@@ -204,6 +230,13 @@ describe('RunRepository', () => {
       expect(runs.map((run) => run.id)).toEqual([ID_2, ID_1]);
     });
 
+    it('refuses a range with an invalid date', async () => {
+      const { repository } = await openRepository();
+      await expect(
+        repository.listBetween(new Date('not a date'), new Date('2026-12-01T00:00:00Z')),
+      ).rejects.toThrow(RangeError);
+    });
+
     it('lists as pending only runs without an after rating', async () => {
       const { repository } = await openRepository();
       await repository.create({ ...minimal, id: ID_1, painDuring: 3 });
@@ -236,6 +269,47 @@ describe('RunRepository', () => {
       expect(updated).toMatchObject({ painDuring: 5, painAfter: 2, note: 'keep me' });
       expect(await repository.get(ID_1)).toEqual(updated);
       expect(await repository.listPending()).toEqual([]);
+    });
+
+    it('keeps both changes when two updates of the same run overlap in time', async () => {
+      const { repository } = await openRepository();
+      await repository.create({ ...minimal, id: ID_1, painDuring: 4 });
+
+      await Promise.all([
+        repository.update(ID_1, { painAfter: 3, painAfterAt: '2026-11-30T20:05:00+01:00' }),
+        repository.update(ID_1, { note: 'sore after hills' }),
+      ]);
+
+      expect(await repository.get(ID_1)).toMatchObject({
+        painDuring: 4,
+        painAfter: 3,
+        note: 'sore after hills',
+      });
+    });
+
+    it('clears the time of the after rating when the rating is cleared', async () => {
+      const { repository } = await openRepository();
+      await repository.create({
+        ...minimal,
+        id: ID_1,
+        painAfter: 2,
+        painAfterAt: '2026-11-30T20:05:00+01:00',
+      });
+
+      const updated = await repository.update(ID_1, { painAfter: null });
+
+      expect(updated).toMatchObject({ painAfter: null, painAfterAt: null });
+      expect((await repository.listPending()).map((run) => run.id)).toEqual([ID_1]);
+    });
+
+    it('does not tell subscribers when the patch is empty', async () => {
+      const { repository } = await openRepository();
+      const created = await repository.create({ ...minimal, id: ID_1 });
+      const listener = jest.fn();
+      repository.subscribe(listener);
+
+      expect(await repository.update(ID_1, {})).toEqual(created);
+      expect(listener).not.toHaveBeenCalled();
     });
 
     it('can clear an optional field', async () => {

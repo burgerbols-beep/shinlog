@@ -41,6 +41,19 @@ type RunRow = {
 const COLUMNS =
   'id, ended_at, ended_at_ms, distance_km, duration_s, pain_during, pain_after, pain_after_at, source, health_id, note';
 
+/** Column for each field a patch can change. Fixed names, never taken from input. */
+const COLUMN_FOR: Record<keyof RunPatch, string> = {
+  endedAt: 'ended_at',
+  distanceKm: 'distance_km',
+  durationS: 'duration_s',
+  painDuring: 'pain_during',
+  painAfter: 'pain_after',
+  painAfterAt: 'pain_after_at',
+  source: 'source',
+  healthId: 'health_id',
+  note: 'note',
+};
+
 const NEWEST_FIRST = 'ORDER BY ended_at_ms DESC, id DESC';
 
 function toRun(row: RunRow): Run {
@@ -107,12 +120,13 @@ export class RunRepository {
     };
     validateRun(run);
 
-    if (await this.get(run.id)) throw new DuplicateRunError(run.id);
-
-    await this.db.runAsync(
-      `INSERT INTO runs (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    // One statement, so two creates with the same id cannot both pass a separate check.
+    const { changes } = await this.db.runAsync(
+      `INSERT INTO runs (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO NOTHING`,
       toParams(run),
     );
+    if (changes === 0) throw new DuplicateRunError(run.id);
     this.notify();
     return run;
   }
@@ -133,6 +147,9 @@ export class RunRepository {
 
   /** Runs that ended at or after `from` and before `to`, newest first. */
   async listBetween(from: Date, to: Date): Promise<Run[]> {
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+      throw new RangeError('listBetween needs two valid dates');
+    }
     const rows = await this.db.getAllAsync<RunRow>(
       `SELECT ${COLUMNS} FROM runs WHERE ended_at_ms >= ? AND ended_at_ms < ? ${NEWEST_FIRST}`,
       [from.getTime(), to.getTime()],
@@ -149,23 +166,44 @@ export class RunRepository {
     return rows.map(toRun);
   }
 
-  /** Changes the given fields and returns the updated run. */
+  /**
+   * Changes the given fields and returns the run as stored afterwards.
+   *
+   * Only the given fields are written, so two updates that overlap in time do not undo
+   * each other's changes. Clearing `painAfter` also clears `painAfterAt`, unless the
+   * patch sets it.
+   */
   async update(id: string, patch: RunPatch): Promise<Run> {
     const existing = await this.get(id);
     if (!existing) throw new RunNotFoundError(id);
 
-    const run: Run = { ...existing, ...withoutUndefined(patch), id };
-    validateRun(run);
+    const changes: RunPatch = withoutUndefined(patch);
+    if (changes.painAfter === null && !('painAfterAt' in changes)) changes.painAfterAt = null;
 
-    const [, ...values] = toParams(run);
-    await this.db.runAsync(
-      `UPDATE runs SET ended_at = ?, ended_at_ms = ?, distance_km = ?, duration_s = ?,
-        pain_during = ?, pain_after = ?, pain_after_at = ?, source = ?, health_id = ?, note = ?
-       WHERE id = ?`,
-      [...values, id],
-    );
-    this.notify();
-    return run;
+    validateRun({ ...existing, ...changes, id });
+
+    const fields = Object.keys(changes) as (keyof RunPatch)[];
+    if (fields.length > 0) {
+      const assignments: string[] = [];
+      const values: SqlValue[] = [];
+      for (const field of fields) {
+        assignments.push(`${COLUMN_FOR[field]} = ?`);
+        values.push(changes[field] ?? null);
+        if (field === 'endedAt') {
+          assignments.push('ended_at_ms = ?');
+          values.push(parseTimestampWithOffset(changes.endedAt as string) as number);
+        }
+      }
+      await this.db.runAsync(`UPDATE runs SET ${assignments.join(', ')} WHERE id = ?`, [
+        ...values,
+        id,
+      ]);
+      this.notify();
+    }
+
+    const updated = await this.get(id);
+    if (!updated) throw new RunNotFoundError(id);
+    return updated;
   }
 
   /** Deletes the run. Returns false if there was no run with that id. */

@@ -1,5 +1,5 @@
 export { getRunRepository } from './database';
-export { useRunRepository, useRunsChangeCount } from './hooks';
+export { useRunRepository, useRunsChangeCount, type RunRepositoryState } from './hooks';
 export {
   DuplicateRunError,
   RunNotFoundError,

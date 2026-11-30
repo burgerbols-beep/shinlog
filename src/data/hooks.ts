@@ -3,24 +3,51 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { getRunRepository } from './database';
 import type { RunRepository } from './run-repository';
 
-/** The run repository, or null while the database is opening. */
-export function useRunRepository(): RunRepository | null {
-  const [repository, setRepository] = useState<RunRepository | null>(null);
+export type RunRepositoryState =
+  | { status: 'opening'; repository: null; error: null }
+  | { status: 'ready'; repository: RunRepository; error: null }
+  | { status: 'failed'; repository: null; error: Error; retry: () => void };
+
+/**
+ * The run repository once the database is open. If opening fails, the state says so
+ * and has a `retry` the screen can offer, instead of staying on "opening" for ever.
+ */
+export function useRunRepository(): RunRepositoryState {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<
+    { attempt: number; repository: RunRepository } | { attempt: number; error: Error } | null
+  >(null);
 
   useEffect(() => {
     let active = true;
     getRunRepository().then(
-      (opened) => {
-        if (active) setRepository(opened);
+      (repository) => {
+        if (active) setResult({ attempt, repository });
       },
-      (error) => console.error('Could not open the database', error),
+      (error: unknown) => {
+        console.error('Could not open the database', error);
+        if (active) {
+          setResult({ attempt, error: error instanceof Error ? error : new Error(String(error)) });
+        }
+      },
     );
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
-  return repository;
+  if (result && result.attempt === attempt) {
+    if ('repository' in result) {
+      return { status: 'ready', repository: result.repository, error: null };
+    }
+    return {
+      status: 'failed',
+      repository: null,
+      error: result.error,
+      retry: () => setAttempt((current) => current + 1),
+    };
+  }
+  return { status: 'opening', repository: null, error: null };
 }
 
 /**
