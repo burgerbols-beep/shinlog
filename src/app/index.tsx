@@ -1,5 +1,3 @@
-import { ScreenPlaceholder } from '@/components/screen-placeholder';
+import { HomeScreen } from '@/features/home/home-screen';
 
-export default function HomeScreen() {
-  return <ScreenPlaceholder title="Home" description="Averages, trend and pending ratings come here (issue #11)." />;
-}
+export default HomeScreen;
