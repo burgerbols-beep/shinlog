@@ -1,6 +1,6 @@
 # PRD: ShinLog, a shin pain tracker for runners
 
-Status: **Draft for agreement** · 2026-11-30 · Owner: Eirik
+Status: **Approved** · 2026-11-30 · Owner: Eirik
 
 ## 1. Problem
 
