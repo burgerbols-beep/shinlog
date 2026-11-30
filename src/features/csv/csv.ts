@@ -1,3 +1,4 @@
+import { RunValidationError, parseTimestampWithOffset, validateRun } from '../../data/validation';
 import type { PainRating, Run, RunSource } from '../../domain/types';
 
 /** Columns in PRD.md section 4.1 order. */
@@ -124,31 +125,23 @@ function tokenize(text: string): string[][] {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TIMESTAMP =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/;
 const WHOLE = /^(0|[1-9]\d*)$/;
 // No exponent, no leading or trailing point.
 const DECIMAL = /^(0|[1-9]\d*)(\.\d+)?$/;
 const PAIN = /^(0|[1-9]|10)$/;
 
-function isTimestamp(s: string): boolean {
-  const m = TIMESTAMP.exec(s);
-  if (!m) return false;
-  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const [offHour, offMinute] = [m[7], m[8]].map((x) => (x === undefined ? 0 : Number(x)));
-  return (
-    month >= 1 &&
-    month <= 12 &&
-    day >= 1 &&
-    day <= daysInMonth &&
-    hour <= 23 &&
-    minute <= 59 &&
-    second <= 59 &&
-    offHour <= 23 &&
-    offMinute <= 59
-  );
-}
+const COLUMN_FOR: Record<keyof Run, string> = {
+  id: 'id',
+  endedAt: 'ended_at',
+  distanceKm: 'distance_km',
+  durationS: 'duration_s',
+  painDuring: 'pain_during',
+  painAfter: 'pain_after',
+  painAfterAt: 'pain_after_at',
+  source: 'source',
+  healthId: 'health_id',
+  note: 'note',
+};
 
 /** Validates one record. Returns the run, or every fault found in it. */
 function parseRow(cells: string[]): { run: Run } | { faults: string[] } {
@@ -159,7 +152,7 @@ function parseRow(cells: string[]): { run: Run } | { faults: string[] } {
   if (id === '') faults.push('id is required');
   else if (!UUID.test(id)) faults.push('id must be a UUID');
   if (endedAt === '') faults.push('ended_at is required');
-  else if (!isTimestamp(endedAt)) {
+  else if (parseTimestampWithOffset(endedAt) === null) {
     faults.push('ended_at must be an ISO 8601 timestamp with UTC offset');
   }
   // The patterns allow any number of digits, so also stop numbers too large to store exactly.
@@ -175,27 +168,40 @@ function parseRow(cells: string[]): { run: Run } | { faults: string[] } {
   if (after !== '' && !PAIN.test(after)) {
     faults.push('pain_after must be a whole number from 0 to 10');
   }
-  if (afterAt !== '' && !isTimestamp(afterAt)) {
-    faults.push('pain_after_at must be an ISO 8601 timestamp with UTC offset');
+  if (afterAt !== '') {
+    if (parseTimestampWithOffset(afterAt) === null) {
+      faults.push('pain_after_at must be an ISO 8601 timestamp with UTC offset');
+    } else if (after === '') {
+      faults.push('pain_after_at must be empty while pain_after is empty');
+    }
   }
   if (source !== 'manual' && source !== 'health') faults.push('source must be manual or health');
   if (healthId !== '' && !UUID.test(healthId)) faults.push('health_id must be a UUID');
   if (faults.length > 0) return { faults };
 
-  return {
-    run: {
-      id,
-      endedAt,
-      distanceKm: distance === '' ? null : Number(distance),
-      durationS: duration === '' ? null : Number(duration),
-      painDuring: during === '' ? null : (Number(during) as PainRating),
-      painAfter: after === '' ? null : (Number(after) as PainRating),
-      painAfterAt: text(afterAt),
-      source: source as RunSource,
-      healthId: text(healthId),
-      note: text(note),
-    },
+  const run: Run = {
+    // The app stores ids in lower case and looks them up exactly. A spreadsheet can change
+    // the case, and the row must still update its run, not become a second one.
+    id: id.toLowerCase(),
+    endedAt,
+    distanceKm: distance === '' ? null : Number(distance),
+    durationS: duration === '' ? null : Number(duration),
+    painDuring: during === '' ? null : (Number(during) as PainRating),
+    painAfter: after === '' ? null : (Number(after) as PainRating),
+    painAfterAt: text(afterAt),
+    source: source as RunSource,
+    healthId: text(healthId),
+    note: text(note),
   };
+  // Safety net: the repository applies this same check on every write, so a row that
+  // passes the column checks above but fails here must not reach the import.
+  try {
+    validateRun(run);
+  } catch (e) {
+    if (!(e instanceof RunValidationError)) throw e;
+    return { faults: e.issues.map((i) => `${COLUMN_FOR[i.field]} ${i.message}`) };
+  }
+  return { run };
 }
 
 export function parseRunsCsv(text: string): ParseResult {
@@ -235,7 +241,7 @@ export function parseRunsCsv(text: string): ParseResult {
       errors.push({ row, reason: result.faults.join('; ') });
       return;
     }
-    const key = result.run.id.toLowerCase(); // UUIDs compare case-insensitively
+    const key = result.run.id;
     if (seen.has(key)) {
       errors.push({
         row,

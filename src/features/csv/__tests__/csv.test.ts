@@ -245,7 +245,10 @@ describe('row validation', () => {
     ['pain_after', '7', 7],
     ['pain_after', '', null],
   ])('accepts %s = "%s"', (column, value, expected) => {
-    const result = parseRunsCsv(file(row({ [column]: value })));
+    // pain_after_at must be empty while pain_after is, so clear it with pain_after.
+    const extra: Record<string, string> =
+      column === 'pain_after' && value === '' ? { pain_after_at: '' } : {};
+    const result = parseRunsCsv(file(row({ [column]: value, ...extra })));
     const key = {
       distance_km: 'distanceKm',
       duration_s: 'durationS',
@@ -267,10 +270,42 @@ describe('row validation', () => {
     expect(result.ok && result.runs[0].painAfterAt).toBe(ts);
   });
 
-  it('accepts a UUID in upper case', () => {
+  it.each([
+    ['without seconds', '2026-11-30T18:05+01:00'],
+    ['offset +14:00', '2026-11-30T18:05:00+14:00'],
+    ['offset -12:00', '2026-11-30T18:05:00-12:00'],
+  ])('accepts a timestamp %s, the same as the data layer', (_name, ts) => {
+    const result = parseRunsCsv(file(row({ ended_at: ts, pain_after_at: ts })));
+    expect(result.ok && result.runs[0].endedAt).toBe(ts);
+  });
+
+  it.each([
+    ['offset +14:30', '2026-11-30T18:05:00+14:30'],
+    ['offset -12:30', '2026-11-30T18:05:00-12:30'],
+    ['four fraction digits', '2026-11-30T18:05:00.1234Z'],
+  ])('rejects a timestamp with %s, the same as the data layer', (_name, ts) => {
+    expect(parseRunsCsv(file(row({ ended_at: ts }))).ok).toBe(false);
+    expect(parseRunsCsv(file(row({ pain_after_at: ts }))).ok).toBe(false);
+  });
+
+  it('rejects pain_after_at while pain_after is empty, naming the column', () => {
+    expect(parseRunsCsv(file(row({ pain_after: '' })))).toEqual({
+      ok: false,
+      errors: [{ row: 2, reason: 'pain_after_at must be empty while pain_after is empty' }],
+    });
+    expect(parseRunsCsv(file(row({ pain_after: '', pain_after_at: '' }))).ok).toBe(true);
+  });
+
+  it('accepts an id in upper case and stores it in lower case', () => {
     const id = ID1.replace(/1/g, 'A');
     const result = parseRunsCsv(file(row({ id })));
-    expect(result.ok && result.runs[0].id).toBe(id);
+    expect(result.ok && result.runs[0].id).toBe(id.toLowerCase());
+  });
+
+  it('keeps health_id as written', () => {
+    const healthId = ID1.replace(/1/g, 'A');
+    const result = parseRunsCsv(file(row({ health_id: healthId })));
+    expect(result.ok && result.runs[0].healthId).toBe(healthId);
   });
 
   it('rejects a row with too few or too many fields', () => {
