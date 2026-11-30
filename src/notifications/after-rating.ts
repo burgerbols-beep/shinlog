@@ -33,9 +33,18 @@ export async function registerAfterRatingCategory(): Promise<void> {
   ]);
 }
 
-/** Schedules the request for the after rating of one run. Returns the notification identifier. */
+/** One notification per run, so it can be replaced or cancelled from the run id alone. */
+function notificationIdentifier(runId: string): string {
+  return `after-rating-${runId}`;
+}
+
+/**
+ * Schedules the request for the after rating of one run. Scheduling again for the same
+ * run replaces the earlier request, which is how a changed end time moves it (PRD F2).
+ */
 export function scheduleAfterRatingNotification(runId: string, at: Date): Promise<string> {
   return Notifications.scheduleNotificationAsync({
+    identifier: notificationIdentifier(runId),
     content: {
       title: 'How are your shins now?',
       body: 'Hold the notification to rate the pain from 0 to 10.',
@@ -44,6 +53,11 @@ export function scheduleAfterRatingNotification(runId: string, at: Date): Promis
     },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
   });
+}
+
+/** Cancels the request for one run, for example when the run is deleted. */
+export function cancelAfterRatingNotification(runId: string): Promise<void> {
+  return Notifications.cancelScheduledNotificationAsync(notificationIdentifier(runId));
 }
 
 /** Reads a notification response. Null when it is not from an after-rating notification. */

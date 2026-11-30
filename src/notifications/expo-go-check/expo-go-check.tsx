@@ -15,14 +15,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import {
-  registerAfterRatingCategory,
-  scheduleAfterRatingNotification,
-} from '../after-rating';
+import { scheduleAfterRatingNotification } from '../after-rating';
 import { appendLog, clearLog, readLog } from './log';
 
 const TEST_CSV = 'id,note\r\n1,"comma, ""quote"" and\nline break"\r\n';
-const DELAY_SECONDS = 60;
+const DELAY_SECONDS = 120;
 
 function versions(): string {
   return [
@@ -35,8 +32,7 @@ function versions(): string {
 
 async function allow(): Promise<string> {
   const permission = await Notifications.requestPermissionsAsync();
-  await registerAfterRatingCategory();
-  return `status ${permission.status}, category registered`;
+  return `status ${permission.status}`;
 }
 
 async function schedule(): Promise<string> {

@@ -9,7 +9,11 @@ import { File, Paths } from 'expo-file-system';
 import * as Notifications from 'expo-notifications';
 import { AppState } from 'react-native';
 
-import { addAfterRatingResponseListener, getLastAfterRatingResponse } from '../after-rating';
+import {
+  addAfterRatingResponseListener,
+  getLastAfterRatingResponse,
+  registerAfterRatingCategory,
+} from '../after-rating';
 
 const logFile = new File(Paths.document, 'expo-go-check.log');
 
@@ -43,9 +47,21 @@ Notifications.setNotificationHandler({
 });
 
 appendLog('JavaScript started');
+// On every start, so the action is there also after the app has been closed.
+registerAfterRatingCategory().catch((error: unknown) => {
+  appendLog(`category: FAILED ${error instanceof Error ? error.message : String(error)}`);
+});
+// Only fires while the app is running. It shows that the notification arrived.
+Notifications.addNotificationReceivedListener((notification) => {
+  appendLog(`notification arrived ${notification.request.identifier}`);
+});
 // The answer that started the app, in case it came before the listener below was registered.
 const lastAnswer = getLastAfterRatingResponse();
 if (lastAnswer) appendLog(`last answer at start ${JSON.stringify(lastAnswer)}`);
 addAfterRatingResponseListener((response) => {
   appendLog(`answer ${JSON.stringify(response)}`);
+});
+// The time iOS gives the notification itself, to compare with the time of the log line.
+Notifications.addNotificationResponseReceivedListener((response) => {
+  appendLog(`answer belongs to the notification dated ${response.notification.date}`);
 });

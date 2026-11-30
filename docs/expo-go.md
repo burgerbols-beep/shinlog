@@ -39,18 +39,24 @@ The test panel is in `src/notifications/expo-go-check/`. It is not part of the a
      ```
 2. Run `npx expo start` on the Mac and open the app in Expo Go on the iPhone. Open the Settings tab.
 3. Tap **1. Allow notifications** and allow them.
-4. Foreground: tap **2. Send test notification**, keep the app open, and wait 60 seconds. Hold the notification, tap **Rate pain**, type `4` and tap **Save**.
-5. Background: tap **2** again and go to the home screen. When the notification arrives, answer `5` the same way. Do not open the app. Wait a minute.
-6. Closed: tap **2** again, then swipe Expo Go away in the app switcher. When the notification arrives, answer `6`. Do not open the app. Wait a minute.
+4. Foreground: tap **2. Send test notification**, keep the app open, and wait 2 minutes. Hold the notification, tap **Rate pain**, type `4` and tap **Save**.
+5. Background: tap **2** again and go to the home screen right away. When the notification arrives, answer `5` the same way. Do not open the app. Wait a minute.
+6. Closed: open the app, tap **2** again, then swipe Expo Go away in the app switcher right away. When the notification arrives, answer `6`. Do not open the app. Wait a minute.
 7. Open the app again from Expo Go and go to the Settings tab.
 8. Tap **3. Share a test CSV** and choose **Save to Files**. Then tap **4. Pick the CSV from Files** and choose that file.
 9. Tap **5. Share the results** and send the file to the Mac, for example with AirDrop.
+
+The notification comes 2 minutes after the tap. In steps 5 and 6, leave or close the app before that, or the step tests the wrong state.
+
+Write down two things the log cannot see, for each of steps 4, 5 and 6: did the notification arrive, and did it show **Rate pain** with a text field?
 
 ## How to read the log
 
 Every line has the time, the app state when the line was written, and what happened.
 
-- `answer {"kind":"rated",…,"rating":5}` with state `background` and a time close to when the answer was given: check 4 works.
+- An `answer` line can only exist if the notification arrived and had the text field, so it also proves checks 1 and 2 for that step.
+- Each `answer` line is followed by a line with the date iOS gives the notification. Compare it with the time at the start of the `answer` line: about a minute or less apart means the answer was saved when it was given. A longer gap that ends when the app was opened means it was delivered late.
+- `answer {"kind":"rated",…,"rating":5}` with state `background`, saved when it was given: check 4 works.
 - A `JavaScript started` line followed by `answer … "rating":6` while the app was closed: check 5 works. If the line for 6 only appears with the time the app was opened again, or as `last answer at start`, the answer is delivered late and is not saved in the background. If it never appears, the answer is lost.
 - `share CSV: share sheet closed` and `pick CSV: … same as the shared test file`: checks 6 and 7 work.
 - `FAILED` on any line shows the error from that step.
