@@ -1,5 +1,3 @@
-import { ScreenPlaceholder } from '@/components/screen-placeholder';
+import { ChartScreen } from '@/features/chart/chart-screen';
 
-export default function ChartScreen() {
-  return <ScreenPlaceholder title="Chart" description="The trend chart comes here (issue #12)." />;
-}
+export default ChartScreen;
