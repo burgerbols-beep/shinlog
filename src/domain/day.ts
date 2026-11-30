@@ -7,7 +7,10 @@
 export type Day = string;
 
 const MS_PER_DAY = 86_400_000;
-const TIMESTAMP = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+// The same form the data layer accepts: seconds and fraction optional, and a required
+// offset, Z or from -12:00 to +14:00.
+const TIMESTAMP =
+  /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?(Z|\+(0\d|1[0-3]):[0-5]\d|\+14:00|-(0\d|1[01]):[0-5]\d|-12:00)$/;
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Days since 1970-01-01, so that days can be compared and subtracted. */
@@ -40,6 +43,15 @@ export function localDay(timestamp: string): Day {
   }
   dayNumber(match[1]);
   return match[1];
+}
+
+/**
+ * The phone's current local date, which is "today" in PRD.md section 4.1. Do not use
+ * `toISOString()` for this: it gives the UTC date, which is a day off around midnight.
+ */
+export function today(now: Date = new Date()): Day {
+  const pad = (value: number, length: number) => String(value).padStart(length, '0');
+  return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1, 2)}-${pad(now.getDate(), 2)}`;
 }
 
 export function addDays(day: Day, days: number): Day {
