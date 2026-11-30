@@ -2,7 +2,7 @@
 
 An iPhone app that tracks shin pain during and after runs, and shows whether it is getting better or worse over time. Built for runners with medial tibial stress syndrome (MTSS, "shin splints").
 
-**Status:** planning. The requirements are agreed in [PRD.md](PRD.md). No app code exists yet.
+**Status:** Milestone 1 is in progress. The project skeleton is in place, and the screens are placeholders. The requirements are in [PRD.md](PRD.md), and the work is tracked in the [issues](https://github.com/burgerbols-beep/shinlog/issues).
 
 ## What it will do
 
@@ -31,7 +31,32 @@ Details, definitions and the data model are in [PRD.md](PRD.md).
 
 ## Getting started
 
-There is nothing to run yet. Setup instructions come with the first code in Milestone 1.
+You need Node.js 24 and an iPhone with the [Expo Go](https://apps.apple.com/app/expo-go/id982107779) app. Xcode is not needed.
+
+```bash
+npm install
+```
+
+```bash
+npx expo start
+```
+
+Scan the QR code from the terminal with the iPhone camera. The app opens in Expo Go and shows five tabs: Home, Log run, History, Chart and Settings.
+
+## Development
+
+| Command | What it does |
+|---|---|
+| `npm run typecheck` | Type check with TypeScript |
+| `npm run lint` | Lint with ESLint |
+| `npm test` | Run the Jest tests |
+
+All three run in GitHub Actions on every pull request.
+
+- Routes live in `src/app/`, one file per screen.
+- Logic without React or database imports lives in `src/domain/`. The shared `Run` type is in `src/domain/types.ts`.
+- One issue is one pull request. Each issue lists the files it owns.
+- Add packages with `npx expo install <package>`, so the versions match the Expo SDK.
 
 ## Disclaimer
 
