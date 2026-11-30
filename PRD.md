@@ -83,7 +83,7 @@ One user: me. Runs several times a week, wears a watch or carries the phone. The
 | D1 | Pain scale | 0–10 (NRS). 0 = pain-free. Decided 2026-11-30. |
 | D2 | Rating per leg | One rating per run covering both legs. Decided 2026-11-30. |
 | D3 | App and repo name | ShinLog, repo `shinlog`. Decided 2026-11-30. |
-| D4 | Repo visibility | Private. |
+| D4 | Repo visibility | Public. Decided 2026-11-30. |
 | D5 | Apple Developer membership | **Open.** A free Apple ID works, but the app must be reinstalled from Xcode every 7 days. Paid (USD 99/year) removes that and enables iCloud and TestFlight. |
 
 ## 9. Prerequisites and risks
