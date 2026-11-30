@@ -26,8 +26,8 @@ One user: me. Runs several times a week, wears a watch or carries the phone. The
 | Run | A date and end time, optionally distance and duration. Created manually or imported from Apple Health. |
 | During pain | Rating given right after finishing, describing the worst pain during the run. |
 | After pain | Rating given about 2 hours after the run ended. |
-| Rolling average | For day D and window N (7 or 14): the mean of all ratings from runs with end date in the N days up to and including D. Averaged per run, not per day. Days with no runs in the window show no value. |
-| Trend | 7-day average compared with 14-day average. 7-day below 14-day = improving, above = worsening, within ±0.5 = stable. |
+| Rolling average | For day D and window N (7 or 14): the mean of all ratings from runs with end date in the N days up to and including D. Averaged per run, not per day. Each series (during, after) counts only the runs that have that rating; a missing rating is never counted as 0. Days with no rated runs in the window show no value. |
+| Trend | Average of the last 7 days compared with the average of the 7 days before that. Checked in this order: difference under 0.5 = stable, otherwise lower = improving, higher = worsening. No trend is shown if either week has no rated runs. |
 
 ## 5. Functional requirements
 
@@ -36,10 +36,10 @@ One user: me. Runs several times a week, wears a watch or carries the phone. The
 | ID | Requirement |
 |---|---|
 | F1 | Log a run with during pain on one screen: big rating control, end time defaults to now, optional distance, duration and note. |
-| F2 | When a run is saved, schedule a local notification for end time + 2 hours. Delay is configurable (default 120 min). |
-| F3 | The notification has rating actions, so after pain can be logged without opening the app. Tapping it opens the rating screen for that run. |
-| F4 | If after pain is not logged, the run shows as "pending" on the home screen, and one follow-up reminder fires in the evening. |
-| F5 | Home screen: current 7-day and 14-day averages for during and after pain, trend indicator for each, and pending ratings. |
+| F2 | When a run is saved, schedule a local notification for end time + 2 hours. Delay is configurable (default 120 min). If that time has already passed, as for a backfilled run, no notification is scheduled and the run shows as pending. Editing the end time reschedules the notification, and deleting the run cancels it. |
+| F3 | After pain can be logged from the notification without opening the app, through a text-input action that takes a number from 0 to 10. iOS shows too few buttons for one per value. Tapping the notification opens the rating screen for that run. |
+| F4 | If after pain is not logged, the run shows as "pending" on the home screen, and one follow-up reminder fires 2 hours after the first. If that lands between 22:00 and 08:00, it fires at 08:00 the next morning. |
+| F5 | Home screen: current 7-day and 14-day averages for during and after pain with the number of runs behind each, trend indicator for each, and pending ratings. |
 | F6 | Trend chart: per-run points plus 7-day and 14-day rolling average lines, toggle between during and after, range 4 weeks / 3 months / all. |
 | F7 | History list: all runs, edit and delete, backfill of missed ratings and past runs. |
 | F8 | Data stored on the device (SQLite). Export and import as CSV. |
@@ -49,7 +49,7 @@ One user: me. Runs several times a week, wears a watch or carries the phone. The
 | ID | Requirement |
 |---|---|
 | F9 | Read running workouts from Apple Health (HealthKit, read-only, through a native module in a development build). Runs recorded with Apple Watch, Garmin, Strava and similar appear without manual entry, with distance and duration. |
-| F10 | When a new run workout arrives, notify "Rate the pain during your run" and schedule the 2-hour notification from the workout's real end time. Background delivery is best effort in iOS, so manual logging remains the fallback. |
+| F10 | When a new run workout arrives, notify "Rate the pain during your run" and schedule the 2-hour notification from the workout's real end time. Background delivery is best effort in iOS, so manual logging remains the fallback. An imported workout whose time overlaps a manually logged run is merged into that run: the manual rating is kept, distance and duration come from the workout, and only one set of reminders exists. |
 | F11 | Training load view: weekly distance next to average pain, and pain against run distance. |
 
 ### Milestone 3: Ambitious extras
@@ -75,7 +75,7 @@ One user: me. Runs several times a week, wears a watch or carries the phone. The
 ## 7. Success criteria
 
 - At least 90 % of runs over 4 weeks have both ratings logged.
-- I can answer "better or worse than two weeks ago?" from the home screen in 5 seconds.
+- I can answer "better or worse than the week before?" from the home screen in 5 seconds.
 
 ## 8. Decisions
 
@@ -86,12 +86,12 @@ One user: me. Runs several times a week, wears a watch or carries the phone. The
 | D3 | App and repo name | ShinLog, repo `shinlog`. Decided 2026-11-30. |
 | D4 | Repo visibility | Public. Decided 2026-11-30. |
 | D5 | Tech stack | React Native with Expo. Decided 2026-11-30. |
-| D6 | Apple Developer membership | **Open.** Not needed for Milestone 1 in Expo Go. A standalone app on the phone needs either Xcode with a free Apple ID (reinstall every 7 days) or the paid membership (USD 99/year), which also enables cloud builds and TestFlight. |
+| D6 | Apple Developer membership | **Open.** Not needed for Milestone 1 if it runs in Expo Go (see section 9). A standalone app on the phone needs either Xcode with a free Apple ID (reinstall every 7 days) or the paid membership (USD 99/year), which also enables cloud builds and TestFlight. |
 
 ## 9. Prerequisites and risks
 
-- **Milestone 1 runs in Expo Go** on the phone, with no Xcode and no Apple Developer account. Node.js is installed on this Mac.
-- **Milestone 2 and 3 need a development build**, because HealthKit, widgets and the Watch app use native code that Expo Go does not contain. That requires Xcode (not installed on this Mac) or a cloud build with a paid Apple Developer account.
+- **Milestone 1 is assumed to run in Expo Go** on the phone, with Node.js on the Mac and no Xcode or Apple Developer account. This is not verified. The first task in Milestone 1 is to confirm that local notifications with a text-input action (F2, F3) and CSV export (F8) work there. If not, Milestone 1 also needs a development build.
+- **Milestone 2 and 3 need a development build**, because HealthKit, widgets and the Watch app use native code that Expo Go does not contain. That requires Xcode or a cloud build with a paid Apple Developer account.
 - Expo Go is a test host, not a permanent install. For daily use over months the app should become a standalone build (see D6).
 - iOS limits background execution. Auto-detection (F10) can be delayed. Manual logging (F1) always works.
 - A 7-day window can hold only one or two runs. The UI shows the number of runs behind each average.
