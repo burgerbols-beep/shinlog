@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import { getRunRepository } from './database';
 import type { RunRepository } from './run-repository';
@@ -23,15 +23,15 @@ export function useRunRepository(): RunRepository | null {
   return repository;
 }
 
-const NO_REPOSITORY = () => () => {};
-
 /**
  * A number that changes after every write to runs. Use it as an effect dependency
  * to reload data when runs are created, updated or deleted.
  */
 export function useRunsChangeCount(repository: RunRepository | null): number {
-  return useSyncExternalStore(
-    repository ? (listener) => repository.subscribe(listener) : NO_REPOSITORY,
-    () => repository?.changeCount ?? 0,
+  // Stable per repository, so React does not resubscribe on every render.
+  const subscribe = useCallback(
+    (listener: () => void) => (repository ? repository.subscribe(listener) : () => {}),
+    [repository],
   );
+  return useSyncExternalStore(subscribe, () => repository?.changeCount ?? 0);
 }
