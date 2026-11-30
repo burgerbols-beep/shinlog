@@ -40,15 +40,15 @@ One user: me. Runs several times a week, wears a watch or carries the phone. The
 | F3 | The notification has rating actions, so after pain can be logged without opening the app. Tapping it opens the rating screen for that run. |
 | F4 | If after pain is not logged, the run shows as "pending" on the home screen, and one follow-up reminder fires in the evening. |
 | F5 | Home screen: current 7-day and 14-day averages for during and after pain, trend indicator for each, and pending ratings. |
-| F6 | Trend chart (Swift Charts): per-run points plus 7-day and 14-day rolling average lines, toggle between during and after, range 4 weeks / 3 months / all. |
+| F6 | Trend chart: per-run points plus 7-day and 14-day rolling average lines, toggle between during and after, range 4 weeks / 3 months / all. |
 | F7 | History list: all runs, edit and delete, backfill of missed ratings and past runs. |
-| F8 | Data stored on the device (SwiftData). Export and import as CSV. |
+| F8 | Data stored on the device (SQLite). Export and import as CSV. |
 
 ### Milestone 2: Automatic detection
 
 | ID | Requirement |
 |---|---|
-| F9 | Read running workouts from Apple Health (HealthKit, read-only). Runs recorded with Apple Watch, Garmin, Strava and similar appear without manual entry, with distance and duration. |
+| F9 | Read running workouts from Apple Health (HealthKit, read-only, through a native module in a development build). Runs recorded with Apple Watch, Garmin, Strava and similar appear without manual entry, with distance and duration. |
 | F10 | When a new run workout arrives, notify "Rate the pain during your run" and schedule the 2-hour notification from the workout's real end time. Background delivery is best effort in iOS, so manual logging remains the fallback. |
 | F11 | Training load view: weekly distance next to average pain, and pain against run distance. |
 
@@ -56,17 +56,18 @@ One user: me. Runs several times a week, wears a watch or carries the phone. The
 
 | ID | Requirement |
 |---|---|
-| F12 | Home screen and lock screen widgets: current averages and trend arrow. |
-| F13 | Apple Watch app: rate during pain on the wrist when the run ends, rate after pain from the watch notification. |
+| F12 | Home screen and lock screen widgets: current averages and trend arrow. Needs a native Swift widget target next to the React Native app. |
+| F13 | Apple Watch app: rate during pain on the wrist when the run ends, rate after pain from the watch notification. Needs a native Swift watchOS target. |
 | F14 | Insights: best and worst weeks, pain-free streak, days since last run above a chosen threshold, "load you tolerated" summary. |
 | F15 | Extra context per run: surface, shoes, and rest-day morning pain as an optional third series. |
 | F16 | PDF report for a physiotherapist: chart and table for a chosen period. |
-| F17 | iCloud sync and backup (requires paid Apple Developer membership). |
+| F17 | Automatic backup of the database to iCloud Drive or a chosen folder. |
 
 ## 6. Non-functional requirements
 
-- **Privacy:** no backend, no analytics, no third-party SDKs. Health data never leaves the device, except user-initiated export and optional iCloud.
-- **Platform:** iPhone, iOS 18 or later. SwiftUI, SwiftData, Swift Charts, UserNotifications, HealthKit, WidgetKit.
+- **Privacy:** no backend, no analytics, no tracking SDKs. Health data never leaves the device, except user-initiated export and optional backup.
+- **Platform:** iPhone, iOS 18 or later. React Native with Expo and TypeScript. Expo Router for navigation, expo-sqlite for storage, expo-notifications for reminders. Chart library is chosen in Milestone 1.
+- **Structure:** rolling average and trend logic lives in plain TypeScript with no React or database imports, so it is testable with Jest.
 - **Notifications:** local, scheduled on the device. No push server is needed.
 - **Quality:** unit tests for rolling average and trend logic, including gaps, single-run windows and edited runs. UI in English, dark mode supported, VoiceOver labels on rating controls and charts.
 - **Speed:** app start to saved rating in under 10 seconds.
@@ -84,11 +85,13 @@ One user: me. Runs several times a week, wears a watch or carries the phone. The
 | D2 | Rating per leg | One rating per run covering both legs. Decided 2026-11-30. |
 | D3 | App and repo name | ShinLog, repo `shinlog`. Decided 2026-11-30. |
 | D4 | Repo visibility | Public. Decided 2026-11-30. |
-| D5 | Apple Developer membership | **Open.** A free Apple ID works, but the app must be reinstalled from Xcode every 7 days. Paid (USD 99/year) removes that and enables iCloud and TestFlight. |
+| D5 | Tech stack | React Native with Expo. Decided 2026-11-30. |
+| D6 | Apple Developer membership | **Open.** Not needed for Milestone 1 in Expo Go. A standalone app on the phone needs either Xcode with a free Apple ID (reinstall every 7 days) or the paid membership (USD 99/year), which also enables cloud builds and TestFlight. |
 
 ## 9. Prerequisites and risks
 
-- **Xcode is not installed on this Mac** (only Command Line Tools). It must be installed from the App Store before anything can be built or run in the simulator.
-- **GitHub CLI (`gh`) is not installed**, and a GitHub login is needed to create the repo.
+- **Milestone 1 runs in Expo Go** on the phone, with no Xcode and no Apple Developer account. Node.js is installed on this Mac.
+- **Milestone 2 and 3 need a development build**, because HealthKit, widgets and the Watch app use native code that Expo Go does not contain. That requires Xcode (not installed on this Mac) or a cloud build with a paid Apple Developer account.
+- Expo Go is a test host, not a permanent install. For daily use over months the app should become a standalone build (see D6).
 - iOS limits background execution. Auto-detection (F10) can be delayed. Manual logging (F1) always works.
 - A 7-day window can hold only one or two runs. The UI shows the number of runs behind each average.
