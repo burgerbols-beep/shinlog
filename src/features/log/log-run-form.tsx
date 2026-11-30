@@ -1,5 +1,5 @@
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -53,19 +53,30 @@ export function LogRunForm({ repository, now = () => new Date() }: Props) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<Run | null>(null);
 
+  // Set at once on the first tap, so a fast second tap cannot save the run twice
+  // before React has re-rendered the button as disabled.
+  const savingNow = useRef(false);
+
   const update = (changes: Partial<RunDraft>) => {
     setDraft((current) => ({ ...current, ...changes }));
     setSaved(null);
+    // An error belongs to the value it was about. Once that value changes, it goes.
+    setErrors((current) => {
+      const next = { ...current };
+      for (const field of Object.keys(changes)) delete next[field as keyof DraftErrors];
+      return next;
+    });
   };
 
   const save = async () => {
-    if (saving) return;
+    if (savingNow.current) return;
     const result = draftToNewRun(draft, now());
     if (!result.ok) {
       setErrors(result.errors);
       return;
     }
 
+    savingNow.current = true;
     setErrors({});
     setSaveError(null);
     setSaving(true);
@@ -78,6 +89,7 @@ export function LogRunForm({ repository, now = () => new Date() }: Props) {
       console.error('Could not save the run', error);
       setSaveError('The run was not saved. Try again.');
     } finally {
+      savingNow.current = false;
       setSaving(false);
     }
   };

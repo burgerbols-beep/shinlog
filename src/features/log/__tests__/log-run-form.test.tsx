@@ -108,6 +108,19 @@ describe('LogRunForm', () => {
     expect(repository.create).not.toHaveBeenCalled();
   });
 
+  it('removes the error under a field once the field is changed', async () => {
+    await renderForm();
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Pain 3 of 10' }));
+    await fireEvent.changeText(screen.getByLabelText('Distance in kilometres'), 'far');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save run' }));
+    expect(screen.getByRole('alert')).toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByLabelText('Distance in kilometres'), '7,5');
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('keeps the draft and says so when saving fails', async () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
     await renderForm(fakeRepository(true));
